@@ -1,0 +1,17 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environment and cache
+.venv/
+__pycache__/
+*.pyc
+
+# Uploaded legal documents (keep folder structure only)
+uploads/*
+!uploads/.gitkeep
+
+# Vector indexes
+*.faiss
+*.index

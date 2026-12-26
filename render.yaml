@@ -1,0 +1,33 @@
+# Render Blueprint for LegalEase AI Backend (FastAPI)
+# Note: On Render, Python's native runtime does NOT include the Tesseract binary
+# (scanned-image OCR requires a Dockerfile or local Tesseract install), and
+# sentence-transformers + torch + faiss-cpu can exceed the 512 MB Free RAM limit.
+# Upgrade to Starter (512 MB) or Standard (2 GB) if FAISS/embedding loading hits OOM.
+services:
+  - type: web
+    name: legalease-ai-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        value: legalease_ai
+      - key: FRONTEND_URL
+        sync: false

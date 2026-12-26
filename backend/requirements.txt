@@ -1,0 +1,18 @@
+fastapi
+uvicorn
+python-dotenv
+python-multipart
+groq
+langfuse
+sentence-transformers
+faiss-cpu
+pymongo
+prometheus-fastapi-instrumentator
+pytest
+httpx
+# Approved by user for PDF, DOCX, and scanned OCR upload support:
+pypdf
+python-docx
+pymupdf<2
+pillow
+pytesseract
