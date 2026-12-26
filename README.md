@@ -79,7 +79,7 @@ git push -u origin main
 - Create a new **Blueprint** (auto-reads `render.yaml`) or a **Web Service** connected to your GitHub repo.
 - **Root Directory:** `backend`
 - **Runtime:** Python (`PYTHON_VERSION=3.12.10`)
-- **Build Command:** `pip install -r requirements.txt`
+- **Build Command:** `pip install --upgrade pip && pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt`
 - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
 - **Health Check Path:** `/health`
 - **Environment Variables:**
