@@ -6,12 +6,39 @@ variables. Never prints or returns connection strings or credentials.
 """
 
 import os
+import threading
 from pymongo import MongoClient
 from pymongo.database import Database
+
+_client_lock = threading.Lock()
+_cached_uri: str | None = None
+_cached_client: MongoClient | None = None
 
 
 class DatabaseConfigError(RuntimeError):
     """Raised when MongoDB configuration environment variables are missing."""
+
+
+class _PooledMongoHandle:
+    """
+    Lightweight proxy around a shared MongoClient connection pool.
+    Makes route-level `client.close()` calls a safe no-op so TLS + DNS SRV +
+    SCRAM handshakes to MongoDB Atlas are reused across requests instead of
+    re-established on every single API call.
+    """
+
+    def __init__(self, client: MongoClient):
+        self._client = client
+
+    def __getitem__(self, name: str) -> Database:
+        return self._client[name]
+
+    def __getattr__(self, item: str):
+        return getattr(self._client, item)
+
+    def close(self) -> None:
+        # Keep the shared connection pool warm across requests.
+        return None
 
 
 def get_database_name() -> str:
@@ -25,12 +52,42 @@ def get_database_name() -> str:
     return "legalease_ai"
 
 
-def get_mongo_client() -> MongoClient:
-    """Create a MongoClient connected to the configured MongoDB Atlas URI."""
+def get_mongo_client() -> _PooledMongoHandle:
+    """Return a handle to the shared pooled MongoClient for the configured URI."""
+    global _cached_uri, _cached_client
     uri = os.getenv("MONGODB_URI", "").strip()
     if not uri:
         raise DatabaseConfigError("MONGODB_URI is not configured in backend/.env.")
-    return MongoClient(uri, serverSelectionTimeoutMS=5000)
+
+    with _client_lock:
+        if _cached_client is None or _cached_uri != uri:
+            if _cached_client is not None:
+                try:
+                    _cached_client.close()
+                except Exception:
+                    pass
+            _cached_client = MongoClient(
+                uri,
+                maxPoolSize=10,
+                minPoolSize=1,
+                serverSelectionTimeoutMS=5000,
+                connectTimeoutMS=5000,
+            )
+            _cached_uri = uri
+        return _PooledMongoHandle(_cached_client)
+
+
+def close_pooled_mongo_client() -> None:
+    """Cleanly close the shared MongoClient pool (call on app shutdown)."""
+    global _cached_uri, _cached_client
+    with _client_lock:
+        if _cached_client is not None:
+            try:
+                _cached_client.close()
+            except Exception:
+                pass
+            _cached_client = None
+            _cached_uri = None
 
 
 def get_documents_collection() -> tuple[MongoClient, Database]:

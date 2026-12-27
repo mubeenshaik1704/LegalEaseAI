@@ -15,6 +15,7 @@ from app.services.langfuse_service import get_langfuse_client
 from app.services.summarization_service import (
     AIConfigError,
     AIServiceError,
+    get_groq_client,
     get_groq_model,
 )
 
@@ -150,7 +151,7 @@ def _run_groq_with_trace(
         raise AIConfigError("GROQ_API_KEY is not configured in backend/.env.")
 
     model = get_groq_model()
-    client = Groq(api_key=api_key)
+    client = get_groq_client(api_key, Groq)
     langfuse_client = None
     trace_id: str | None = None
     traced = False

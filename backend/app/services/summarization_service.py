@@ -7,9 +7,30 @@ legal safety guidelines (legal information, not legal advice).
 """
 
 import os
+import threading
 from groq import Groq, GroqError
 
 from app.services.langfuse_service import get_langfuse_client
+
+_groq_lock = threading.Lock()
+_groq_clients: dict[tuple[object, str], object] = {}
+
+
+def get_groq_client(api_key: str, groq_cls=None):
+    """
+    Reuse a persistent Groq HTTP/TLS client per (class, api_key) to avoid
+    re-creating httpx pools on every AI request. Safe with test monkeypatching
+    because a custom/fake class gets its own key (or is constructed fresh if not
+    the real Groq SDK class).
+    """
+    cls = groq_cls if groq_cls is not None else Groq
+    if cls is not Groq:
+        return cls(api_key=api_key)
+    key = (cls, api_key)
+    with _groq_lock:
+        if key not in _groq_clients:
+            _groq_clients[key] = cls(api_key=api_key)
+        return _groq_clients[key]
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 MAX_SUMMARY_INPUT_CHARS = 16000
@@ -85,7 +106,7 @@ def summarize_legal_text(
     excerpt = text[:MAX_SUMMARY_INPUT_CHARS]
     user_prompt = _build_user_prompt(filename, excerpt, truncated)
 
-    client = Groq(api_key=api_key)
+    client = get_groq_client(api_key, Groq)
     langfuse_client = None
     trace_id: str | None = None
     traced = False

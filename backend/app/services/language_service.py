@@ -14,6 +14,7 @@ from app.services.summarization_service import (
     AIConfigError,
     AIServiceError,
     MAX_SUMMARY_INPUT_CHARS,
+    get_groq_client,
     get_groq_model,
 )
 
@@ -123,7 +124,7 @@ def explain_text_in_language(
         {"role": "user", "content": user_prompt},
     ]
 
-    client = Groq(api_key=api_key)
+    client = get_groq_client(api_key, Groq)
     langfuse_client = None
     trace_id: str | None = None
     traced = False

@@ -80,21 +80,24 @@ function KnowledgeBase() {
     setError('')
     setActsError('')
 
-    try {
-      const data = await listKBResources(apiParam, q)
+    const [resResult, actResult] = await Promise.allSettled([
+      listKBResources(apiParam, q),
+      listKBActs(apiParam, q),
+    ])
+
+    if (resResult.status === 'fulfilled') {
+      const data = resResult.value
       setResources(data.resources || [])
       setIndexStatus(data.index_status || null)
       const merged = Array.from(new Set([...TOPIC_CATEGORIES, ...(data.topics || [])]))
       setTopics(merged)
-    } catch (err) {
-      setError(err.message || 'Failed to fetch official legal resources.')
-    } finally {
-      setLoading(false)
+    } else {
+      setError(resResult.reason?.message || 'Failed to fetch official legal resources.')
     }
+    setLoading(false)
 
-    try {
-      const actData = await listKBActs(apiParam, q)
-      const loadedActs = actData.acts || []
+    if (actResult.status === 'fulfilled') {
+      const loadedActs = actResult.value.acts || []
       setActs(loadedActs)
       if (loadedActs.length > 0) {
         const currentAct = loadedActs.find((a) => a.id === selectedActId) || loadedActs[0]
@@ -109,11 +112,10 @@ function KnowledgeBase() {
         setSelectedSection(null)
         setSectionExplanation(null)
       }
-    } catch (err) {
-      setActsError(err.message || 'Failed to fetch Legal Acts.')
-    } finally {
-      setActsLoading(false)
+    } else {
+      setActsError(actResult.reason?.message || 'Failed to fetch Legal Acts.')
     }
+    setActsLoading(false)
   }
 
   useEffect(() => {

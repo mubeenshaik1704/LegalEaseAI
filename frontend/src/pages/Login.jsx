@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react'
 import Navbar from '../components/Navbar.jsx'
@@ -17,7 +17,17 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [showForgotInfo, setShowForgotInfo] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [slowNotice, setSlowNotice] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowNotice(false)
+      return undefined
+    }
+    const timer = setTimeout(() => setSlowNotice(true), 4000)
+    return () => clearTimeout(timer)
+  }, [loading])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -124,6 +134,12 @@ function Login() {
               {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {loading ? 'Signing In...' : 'Sign In'}
             </button>
+
+            {slowNotice && (
+              <p role="status" className="text-center text-[11px] text-teal-300/90">
+                Server is waking up on free hosting (first request can take 30–60s). Please wait...
+              </p>
+            )}
           </form>
 
           <p className="mt-6 text-center text-xs text-slate-400">

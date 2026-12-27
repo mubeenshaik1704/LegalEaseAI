@@ -8,7 +8,6 @@ of full confidential legal document bodies.
 
 import os
 from functools import lru_cache
-from langfuse import Langfuse
 
 
 def _get_langfuse_base_url() -> str:
@@ -29,13 +28,16 @@ def is_langfuse_configured() -> bool:
 
 
 @lru_cache(maxsize=1)
-def get_langfuse_client() -> Langfuse | None:
+def get_langfuse_client():
     """
-    Create and cache a Langfuse client when keys are configured.
+    Lazily import and cache a Langfuse client when keys are configured.
+    Deferring the SDK import saves ~2s on FastAPI cold start.
     Returns None if Langfuse is not configured.
     """
     if not is_langfuse_configured():
         return None
+
+    from langfuse import Langfuse
 
     return Langfuse(
         public_key=os.getenv("LANGFUSE_PUBLIC_KEY", "").strip(),

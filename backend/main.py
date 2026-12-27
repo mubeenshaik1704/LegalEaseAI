@@ -16,7 +16,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from app.database.mongodb import ensure_security_indexes, get_database_name, get_mongo_client
+from app.database.mongodb import (
+    close_pooled_mongo_client,
+    ensure_security_indexes,
+    get_database_name,
+    get_mongo_client,
+)
 from app.routes.auth import router as auth_router
 from app.routes.documents import router as documents_router
 from app.routes.knowledge_base import router as kb_router
@@ -75,19 +80,18 @@ def get_allowed_origins() -> list[str]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Best-effort creation of MongoDB security/ownership indexes on startup."""
+    """Pre-warm MongoDB connection pool and ensure security indexes on startup."""
     if is_configured("MONGODB_URI"):
-        client = None
         try:
             client = get_mongo_client()
             ensure_security_indexes(client[get_database_name()])
         except Exception:
             # Never block server startup or offline tests if Atlas is temporarily unreachable.
             pass
-        finally:
-            if client is not None:
-                client.close()
-    yield
+    try:
+        yield
+    finally:
+        close_pooled_mongo_client()
 
 
 # Create the FastAPI application with the required title.

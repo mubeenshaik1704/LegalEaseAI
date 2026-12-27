@@ -17,13 +17,6 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement, parse_xml
-from docx.oxml.ns import nsdecls, qn
-from docx.shared import Mm, Pt, RGBColor
-import pymupdf
-
 DISCLAIMER_TEXT = (
     "LegalEase AI provides legal information and document explanations for "
     "educational and informational purposes only. It does not provide "
@@ -362,6 +355,8 @@ def export_draft_as_pdf(
     date_label: str | None = None,
 ) -> bytes:
     """Render the edited draft as a styled, multi-page A4 PDF with ₹ support."""
+    import pymupdf
+
     prepared_date = date_label or datetime.now(timezone.utc).strftime("%d %B %Y")
 
     reg_dir, reg_file = _find_first_font(_REGULAR_FONT_CANDIDATES)
@@ -441,6 +436,9 @@ def export_draft_as_pdf(
 
 
 def _add_paragraph_bottom_border(paragraph, color_hex: str = "0D9488", sz: str = "12") -> None:
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
     p_pr = paragraph._p.get_or_add_pPr()
     p_bdr = OxmlElement("w:pBdr")
     bottom = OxmlElement("w:bottom")
@@ -453,11 +451,16 @@ def _add_paragraph_bottom_border(paragraph, color_hex: str = "0D9488", sz: str =
 
 
 def _shade_paragraph(paragraph, fill_hex: str = "F0FDFA") -> None:
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
     shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
     paragraph._p.get_or_add_pPr().append(shd)
 
 
 def _append_inline_md_runs(paragraph, text: str, font_name: str = "Calibri", size_pt: float = 10.5) -> None:
+    from docx.shared import Pt, RGBColor
+
     parts = re.split(r"(\*\*.+?\*\*)", text)
     for part in parts:
         if not part:
@@ -481,6 +484,10 @@ def export_draft_as_docx(
     date_label: str | None = None,
 ) -> bytes:
     """Create an editable Microsoft Word (.docx) A4 document preserving ₹ and formatting."""
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Mm, Pt, RGBColor
+
     prepared_date = date_label or datetime.now(timezone.utc).strftime("%d %B %Y")
     font_name = "Calibri"
 

@@ -23,6 +23,18 @@ from app.services.knowledge_base_service import (
 from app.services.summarization_service import AIConfigError, AIServiceError
 
 router = APIRouter(prefix="/api/kb", tags=["Legal Knowledge Base"])
+_kb_seeded = False
+
+
+def _ensure_seeded(kb_col) -> None:
+    """Seed official KB resources only once per server process (saves DB round-trips)."""
+    global _kb_seeded
+    if _kb_seeded:
+        return
+    seed_verified_resources(kb_col)
+    # Cache only when real Atlas connection is used (avoids affecting fresh fake test collections).
+    if type(kb_col).__module__.startswith("pymongo"):
+        _kb_seeded = True
 
 
 class KBResourceItem(BaseModel):
@@ -123,7 +135,7 @@ def list_kb_resources(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     try:
-        seed_verified_resources(kb_col)
+        _ensure_seeded(kb_col)
         all_rows = list(kb_col.find({}))
         topics = sorted({str(r.get("topic") or "") for r in all_rows if r.get("topic")})
 
@@ -241,7 +253,7 @@ def reindex_kb(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     try:
-        seed_verified_resources(kb_col)
+        _ensure_seeded(kb_col)
         rows = list(kb_col.find({}))
         stats = build_kb_index(rows)
         return {"status": "ok", **stats}
@@ -269,7 +281,7 @@ def ask_knowledge_base(payload: KBAskRequest) -> KBAskResponse:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     try:
-        seed_verified_resources(kb_col)
+        _ensure_seeded(kb_col)
         rows = list(kb_col.find({}))
         retrieved = search_kb(query=question, resources=rows, topic=payload.topic, top_k=4)
         if not retrieved:

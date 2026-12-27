@@ -12,8 +12,6 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
-import faiss
-import numpy as np
 from groq import Groq, GroqError
 
 from app.services.document_service import UPLOAD_DIR
@@ -21,6 +19,7 @@ from app.services.langfuse_service import get_langfuse_client
 from app.services.summarization_service import (
     AIConfigError,
     AIServiceError,
+    get_groq_client,
     get_groq_model,
 )
 
@@ -132,8 +131,11 @@ def get_embedding_model():
     return SentenceTransformer(EMBEDDING_MODEL_NAME)
 
 
-def encode_texts(texts: list[str]) -> np.ndarray:
+def encode_texts(texts: list[str]):
     """Encode texts into L2-normalized float32 embeddings for FAISS cosine search."""
+    import faiss
+    import numpy as np
+
     model = get_embedding_model()
     vectors = model.encode(texts, convert_to_numpy=True, show_progress_bar=False)
     vectors = np.asarray(vectors, dtype=np.float32)
@@ -155,6 +157,8 @@ def build_faiss_index(
     FAISS IndexFlatIP index plus chunk metadata JSON under backend/uploads/indexes/.
     Stamps document_id and owner_id onto every chunk record for defense-in-depth isolation.
     """
+    import faiss
+
     chunks = chunk_text(text, chunk_size=chunk_size, overlap=overlap)
     if not chunks:
         raise ValueError("Document contains no readable text to index.")
@@ -203,6 +207,8 @@ def search_chunks(
         raise IndexNotFoundError(
             "This document has not been indexed yet. Please click Build Search Index first."
         )
+
+    import faiss
 
     index = faiss.read_index(str(index_path))
     chunks = json.loads(chunks_path.read_text(encoding="utf-8"))
@@ -314,7 +320,7 @@ def answer_question_with_rag(
         qa_history=qa_history,
     )
 
-    client = Groq(api_key=api_key)
+    client = get_groq_client(api_key, Groq)
     langfuse_client = None
     trace_id: str | None = None
     traced = False

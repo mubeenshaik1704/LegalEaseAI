@@ -16,7 +16,6 @@ Safety rules:
 
 import json
 from datetime import datetime, timezone
-import faiss
 
 from app.services.analysis_service import DISCLAIMER, _run_groq_with_trace
 from app.services.document_service import UPLOAD_DIR
@@ -324,12 +323,16 @@ STRICT SAFETY AND ACCURACY RULES:
 
 
 def seed_verified_resources(kb_col) -> int:
-    """Insert verified official resources if their slug is not already present."""
+    """Insert verified official resources if missing using a single slug lookup."""
+    existing_slugs = {
+        str(doc.get("slug"))
+        for doc in kb_col.find({})
+        if doc.get("slug")
+    }
     inserted = 0
     now = datetime.now(timezone.utc)
     for item in VERIFIED_SEED_RESOURCES:
-        existing = kb_col.find_one({"slug": item["slug"]})
-        if existing is None:
+        if item["slug"] not in existing_slugs:
             record = dict(item)
             record["created_at"] = now
             kb_col.insert_one(record)
@@ -459,6 +462,8 @@ def build_kb_index(resources: list[dict[str, object]]) -> dict[str, object]:
             "embedding_dim": 0,
         }
 
+    import faiss
+
     KB_INDEX_DIR.mkdir(parents=True, exist_ok=True)
     texts = [str(c["summary"]) for c in chunks]
     embeddings = encode_texts(texts)
@@ -505,6 +510,8 @@ def search_kb(
     Retrieve top-k chunks semantically via FAISS (uses existing persisted index
     when available and unfiltered; does NOT overwrite the index on read).
     """
+    import faiss
+
     topic_filter = (topic or "").strip().lower()
     use_filter = bool(topic_filter and topic_filter not in {"all", "all topics"})
 
