@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BellRing,
   FileCheck2,
   FileSearch,
   FileText,
@@ -16,24 +15,22 @@ import {
 import DashboardLayout from '../components/DashboardLayout.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { listDocuments } from '../services/documentService.js'
-import { listDrafts, listReminders } from '../services/legalService.js'
+import { listDrafts } from '../services/legalService.js'
 
 function Dashboard() {
   const { user, clearSession } = useAuth()
   const [documents, setDocuments] = useState([])
   const [drafts, setDrafts] = useState([])
-  const [remindersCount, setRemindersCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
-    Promise.all([listDocuments(), listDrafts(), listReminders()])
-      .then(([docRes, draftRes, remRes]) => {
+    Promise.all([listDocuments(), listDrafts()])
+      .then(([docRes, draftRes]) => {
         if (!active) return
         setDocuments(docRes.documents || [])
         setDrafts(draftRes.drafts || [])
-        setRemindersCount(remRes.count ?? (remRes.reminders || []).length)
       })
       .catch((err) => {
         if (err.status === 401) {
@@ -73,12 +70,6 @@ function Dashboard() {
       icon: Sparkles,
       tone: 'text-indigo-300 bg-indigo-500/15',
     },
-    {
-      label: 'Upcoming Reminders',
-      value: remindersCount,
-      icon: BellRing,
-      tone: 'text-amber-300 bg-amber-500/15',
-    },
   ]
 
   const quickActions = [
@@ -110,7 +101,7 @@ function Dashboard() {
       )}
 
       {/* Summary Metric Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-3">
         {summaryCards.map(({ label, value, icon: Icon, tone }) => (
           <div key={label} className="glass-card rounded-2xl p-5 shadow-lg shadow-slate-950/30">
             <div className="flex items-center justify-between">

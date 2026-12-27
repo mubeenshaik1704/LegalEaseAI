@@ -148,14 +148,21 @@ def build_faiss_index(
     text: str,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     overlap: int = DEFAULT_CHUNK_OVERLAP,
+    owner_id: str | None = None,
 ) -> dict[str, object]:
     """
     Chunk document text, compute normalized embeddings, and persist a local
     FAISS IndexFlatIP index plus chunk metadata JSON under backend/uploads/indexes/.
+    Stamps document_id and owner_id onto every chunk record for defense-in-depth isolation.
     """
     chunks = chunk_text(text, chunk_size=chunk_size, overlap=overlap)
     if not chunks:
         raise ValueError("Document contains no readable text to index.")
+
+    for item in chunks:
+        item["document_id"] = str(document_id)
+        if owner_id is not None:
+            item["owner_id"] = str(owner_id)
 
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
     index_path, chunks_path = _get_index_paths(document_id)
@@ -184,8 +191,13 @@ def search_chunks(
     document_id: str,
     question: str,
     top_k: int = DEFAULT_TOP_K,
+    owner_id: str | None = None,
 ) -> list[dict[str, object]]:
-    """Retrieve the top-k most relevant document chunks from the local FAISS index."""
+    """
+    Retrieve the top-k most relevant document chunks from the local FAISS index.
+    When owner_id is provided, enforces defense-in-depth ownership verification on
+    every retrieved chunk (refusing mismatched document_id or owner_id).
+    """
     index_path, chunks_path = _get_index_paths(document_id)
     if not index_path.is_file() or not chunks_path.is_file():
         raise IndexNotFoundError(
@@ -206,6 +218,13 @@ def search_chunks(
         if idx < 0 or idx >= len(chunks):
             continue
         chunk = chunks[int(idx)]
+        chunk_doc_id = chunk.get("document_id")
+        if chunk_doc_id is not None and str(chunk_doc_id) != str(document_id):
+            continue
+        if owner_id is not None:
+            chunk_owner = chunk.get("owner_id")
+            if str(chunk_owner or "") != str(owner_id):
+                continue
         results.append(
             {
                 "chunk_id": int(chunk["chunk_id"]),
@@ -273,6 +292,7 @@ def answer_question_with_rag(
     question: str,
     qa_history: list[dict[str, object]] | None = None,
     top_k: int = DEFAULT_TOP_K,
+    owner_id: str | None = None,
 ) -> dict[str, object]:
     """
     Retrieve relevant chunks from FAISS, generate a cited answer via Groq Cloud API,
@@ -282,7 +302,7 @@ def answer_question_with_rag(
     if not api_key:
         raise AIConfigError("GROQ_API_KEY is not configured in backend/.env.")
 
-    retrieved_chunks = search_chunks(document_id, question, top_k=top_k)
+    retrieved_chunks = search_chunks(document_id, question, top_k=top_k, owner_id=owner_id)
     if not retrieved_chunks:
         raise AIServiceError("No searchable text chunks were found for this document.")
 

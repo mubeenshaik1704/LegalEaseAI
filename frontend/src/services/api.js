@@ -35,6 +35,33 @@ export function authHeaders(extra = {}) {
   return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra }
 }
 
+function extractErrorMessage(payload, status) {
+  if (payload && typeof payload.detail === 'string' && payload.detail.trim()) {
+    return status >= 500 && status !== 503
+      ? 'Something went wrong. Please try again later.'
+      : payload.detail.trim()
+  }
+
+  if (payload && Array.isArray(payload.detail) && payload.detail.length > 0) {
+    const messages = payload.detail
+      .map((item) => (item && typeof item.msg === 'string' ? item.msg.trim() : ''))
+      .filter(Boolean)
+    if (messages.length > 0) {
+      return messages.join(' ')
+    }
+  }
+
+  if (status === 502 || status === 503 || status === 504 || (status === 500 && !payload)) {
+    return 'Unable to connect to the server. Please try again.'
+  }
+
+  if (status >= 500) {
+    return 'Something went wrong. Please try again later.'
+  }
+
+  return `Request failed with status ${status}.`
+}
+
 export async function handleResponse(response) {
   let payload = null
   try {
@@ -44,8 +71,7 @@ export async function handleResponse(response) {
   }
 
   if (!response.ok) {
-    const message =
-      (payload && payload.detail) || `Request failed with status ${response.status}.`
+    const message = extractErrorMessage(payload, response.status)
     const error = new Error(message)
     error.status = response.status
     throw error
@@ -55,9 +81,30 @@ export async function handleResponse(response) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: authHeaders(options.headers || {}),
-  })
+  const hadToken = Boolean(getStoredToken())
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: authHeaders(options.headers || {}),
+    })
+  } catch {
+    const error = new Error('Unable to connect to the server. Please try again.')
+    error.status = 0
+    throw error
+  }
+
+  if (
+    response.status === 401 &&
+    hadToken &&
+    !path.startsWith('/api/auth/login') &&
+    !path.startsWith('/api/auth/register')
+  ) {
+    setStoredToken('')
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('legalease:session-expired'))
+    }
+  }
+
   return handleResponse(response)
 }

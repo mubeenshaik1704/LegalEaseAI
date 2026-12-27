@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
-  BellPlus,
   Calendar,
   CheckCircle2,
   FileWarning,
@@ -19,7 +18,6 @@ import {
   listDocuments,
 } from '../services/documentService.js'
 import {
-  createReminder,
   extractDocumentInsights,
   generateTermsAndFaqs,
 } from '../services/legalService.js'
@@ -77,7 +75,6 @@ function DocumentAnalysis() {
   const [runningInsights, setRunningInsights] = useState(false)
   const [runningTerms, setRunningTerms] = useState(false)
   const [indexing, setIndexing] = useState(false)
-  const [addedReminderIdx, setAddedReminderIdx] = useState({})
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
 
@@ -109,7 +106,6 @@ function DocumentAnalysis() {
     }
     setLoadingDoc(true)
     setError('')
-    setAddedReminderIdx({})
     getDocument(selectedId)
       .then((doc) => {
         setActiveDoc(doc)
@@ -184,28 +180,6 @@ function DocumentAnalysis() {
       setError(err.message || 'Could not build FAISS index.')
     } finally {
       setIndexing(false)
-    }
-  }
-
-  async function handleCreateReminderFromDate(item, idx) {
-    if (!activeDoc) return
-    setError('')
-    try {
-      const eventName = item.event_name || item.label || 'Important Date'
-      const extractedDate = item.extracted_date || item.date_or_timing || 'Verify date'
-      await createReminder({
-        title: `${eventName} (${activeDoc.filename})`,
-        due_date: extractedDate,
-        category: 'Extracted Date',
-        source_document_id: activeDoc.id,
-        notes: item.related_clause
-          ? `Clause: ${item.related_clause}${item.source_page_number ? ` (Page ${item.source_page_number})` : ''}`
-          : '',
-      })
-      setAddedReminderIdx((prev) => ({ ...prev, [idx]: true }))
-      setStatus(`Added reminder for "${eventName}". Manage it anytime on the Reminders page.`)
-    } catch (err) {
-      setError(err.message || 'Could not add reminder.')
     }
   }
 
@@ -473,12 +447,6 @@ function DocumentAnalysis() {
                   <Calendar className="h-4 w-4 text-teal-400" />
                   Important Dates &amp; Deadlines Table ({deadlines.length})
                 </h3>
-                <Link
-                  to="/dashboard/reminders"
-                  className="text-xs font-medium text-teal-300 hover:text-teal-200"
-                >
-                  Open Reminders →
-                </Link>
               </div>
 
               {deadlines.length === 0 ? (
@@ -487,7 +455,7 @@ function DocumentAnalysis() {
                 </p>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/75">
-                  <table className="w-full min-w-[760px] text-left text-xs">
+                  <table className="w-full min-w-[640px] text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
                         <th className="px-4 py-3">Event Name</th>
@@ -495,7 +463,6 @@ function DocumentAnalysis() {
                         <th className="px-4 py-3">Related Clause</th>
                         <th className="px-4 py-3">Page</th>
                         <th className="px-4 py-3">Warning / Note</th>
-                        <th className="px-4 py-3 text-right">Reminder</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/70">
@@ -522,17 +489,6 @@ function DocumentAnalysis() {
                             ) : (
                               <span className="text-[11px] text-slate-500">Clear</span>
                             )}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              disabled={Boolean(addedReminderIdx[idx])}
-                              onClick={() => handleCreateReminderFromDate(d, idx)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-teal-400/40 bg-teal-500/10 px-3 py-1.5 text-[11px] font-semibold text-teal-300 hover:bg-teal-500/20 disabled:opacity-60"
-                            >
-                              <BellPlus className="h-3.5 w-3.5" />
-                              {addedReminderIdx[idx] ? 'Added' : 'Add Reminder'}
-                            </button>
                           </td>
                         </tr>
                       ))}

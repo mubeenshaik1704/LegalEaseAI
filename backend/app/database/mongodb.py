@@ -41,3 +41,32 @@ def get_documents_collection() -> tuple[MongoClient, Database]:
     client = get_mongo_client()
     db = client[get_database_name()]
     return client, db["documents"]
+
+
+def ensure_security_indexes(db: Database) -> list[str]:
+    """
+    Idempotently create unique and ownership indexes for secure multi-user isolation.
+    Does NOT modify or delete any existing documents or legacy records.
+    """
+    created: list[str] = []
+    created.append(db["users"].create_index("email", unique=True, name="uniq_users_email"))
+    created.append(
+        db["sessions"].create_index("token_hash", unique=True, name="uniq_sessions_token_hash")
+    )
+    created.append(
+        db["sessions"].create_index(
+            "expires_at", expireAfterSeconds=0, name="ttl_sessions_expires_at"
+        )
+    )
+    created.append(db["sessions"].create_index("user_id", name="idx_sessions_user_id"))
+    created.append(
+        db["documents"].create_index(
+            [("owner_id", 1), ("uploaded_at", -1)], name="idx_documents_owner_uploaded"
+        )
+    )
+    created.append(
+        db["drafts"].create_index(
+            [("owner_id", 1), ("updated_at", -1)], name="idx_drafts_owner_updated"
+        )
+    )
+    return created

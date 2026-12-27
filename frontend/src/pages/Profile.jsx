@@ -11,7 +11,6 @@ function Profile() {
   const [preferredLang, setPreferredLang] = useState(
     () => localStorage.getItem('legalease_pref_lang') || 'English',
   )
-  const [notifications, setNotifications] = useState(true)
   const [savedMsg, setSavedMsg] = useState('')
 
   const [currentPassword, setCurrentPassword] = useState('')
@@ -136,7 +135,7 @@ function Profile() {
         <section className="glass-card rounded-2xl p-6 space-y-4">
           <div className="flex items-center gap-2 text-cyan-300">
             <Globe className="h-5 w-5" />
-            <h2 className="text-base font-semibold text-white">Language &amp; Notification Preferences</h2>
+            <h2 className="text-base font-semibold text-white">Language Preferences</h2>
           </div>
 
           <form onSubmit={handleSavePrefs} className="space-y-4 text-xs">
@@ -157,16 +156,6 @@ function Profile() {
                 <option value="Kannada">Kannada (ಕನ್ನಡ)</option>
               </select>
             </div>
-
-            <label className="flex items-center gap-2.5 text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={notifications}
-                onChange={(e) => setNotifications(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-600 bg-slate-950 text-teal-500"
-              />
-              Show in-app deadline review reminders
-            </label>
 
             {savedMsg && <p className="text-teal-300">{savedMsg}</p>}
 

@@ -1,5 +1,5 @@
 """
-Offline unit tests for MongoDB-backed Reminders API & Change Password endpoint.
+Offline unit tests for Change Password endpoint.
 """
 
 from datetime import datetime, timezone
@@ -9,7 +9,6 @@ import pytest
 
 from main import app
 from app.routes import auth as auth_route
-from app.routes import reminders as rem_route
 from app.services import auth_service
 
 client = TestClient(app)
@@ -79,33 +78,6 @@ class FakeCollection:
 class FakeClient:
     def close(self):
         pass
-
-
-def test_reminders_crud_scoped_by_user(monkeypatch):
-    col = FakeCollection()
-    monkeypatch.setattr(rem_route, "_get_reminders_collection", lambda: (FakeClient(), col))
-
-    created = client.post(
-        "/api/reminders",
-        json={"title": "Pay Rent", "due_date": "2027-01-05", "category": "Deadline"},
-    )
-    assert created.status_code == 201
-    rem_id = created.json()["id"]
-
-    # Insert another user's reminder
-    col.insert_one({"owner_id": "someone-else", "title": "Private", "due_date": "2027-02-01"})
-
-    listed = client.get("/api/reminders")
-    assert listed.status_code == 200
-    assert listed.json()["count"] == 1
-    assert listed.json()["reminders"][0]["title"] == "Pay Rent"
-
-    updated = client.put(f"/api/reminders/{rem_id}", json={"completed": True})
-    assert updated.status_code == 200
-    assert updated.json()["completed"] is True
-
-    deleted = client.delete(f"/api/reminders/{rem_id}")
-    assert deleted.status_code == 200
 
 
 @pytest.mark.real_auth

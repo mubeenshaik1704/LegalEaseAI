@@ -7,9 +7,11 @@ database error strings containing credentials.
 """
 
 from datetime import datetime, timezone
+from pathlib import Path
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import Response
 from pymongo.errors import PyMongoError
 
 from app.database.mongodb import DatabaseConfigError, get_documents_collection
@@ -33,6 +35,7 @@ from app.models.document import (
 )
 from app.services.analysis_service import detect_document_type_local
 from app.services.document_service import (
+    UPLOAD_DIR,
     DocumentValidationError,
     remove_local_upload,
     sanitize_display_filename,
@@ -276,6 +279,52 @@ def get_document(
         client.close()
 
 
+@router.get("/{document_id}/download")
+def download_document(
+    document_id: str,
+    current_user: dict[str, str] = Depends(get_current_user),
+) -> Response:
+    """Authorized download endpoint: serves raw file bytes only to the document owner."""
+    oid = _parse_object_id(document_id)
+
+    try:
+        client, collection = get_documents_collection()
+    except DatabaseConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    try:
+        doc = collection.find_one({"_id": oid, "owner_id": current_user["id"]})
+        if not doc:
+            raise HTTPException(status_code=404, detail="Document not found.")
+
+        stored_name = Path(str(doc.get("stored_filename") or "")).name
+        if not stored_name or stored_name == ".gitkeep":
+            raise HTTPException(status_code=404, detail="Stored file is not available.")
+
+        target_path = (UPLOAD_DIR / stored_name).resolve()
+        if UPLOAD_DIR not in target_path.parents or not target_path.is_file():
+            raise HTTPException(status_code=404, detail="Stored file is not available.")
+
+        safe_download_name = sanitize_display_filename(doc.get("filename")).replace('"', "")
+        media_type = str(doc.get("content_type") or "application/octet-stream")
+        return Response(
+            content=target_path.read_bytes(),
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{safe_download_name}"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+            },
+        )
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not verify document ownership in MongoDB Atlas.",
+        ) from exc
+    finally:
+        client.close()
+
+
 @router.post("/{document_id}/summarize", response_model=DocumentSummarizeResponse)
 def summarize_document(
     document_id: str,
@@ -329,7 +378,7 @@ def summarize_document(
 
         summarized_at = datetime.now(timezone.utc)
         collection.update_one(
-            {"_id": oid},
+            {"_id": oid, "owner_id": current_user["id"]},
             {
                 "$set": {
                     "summary": ai_result["summary"],
@@ -393,13 +442,17 @@ def index_document(
             )
 
         try:
-            stats = build_faiss_index(document_id=document_id, text=text)
+            stats = build_faiss_index(
+                document_id=document_id,
+                text=text,
+                owner_id=current_user["id"],
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         indexed_at = datetime.now(timezone.utc)
         collection.update_one(
-            {"_id": oid},
+            {"_id": oid, "owner_id": current_user["id"]},
             {
                 "$set": {
                     "indexed_at": indexed_at,
@@ -472,6 +525,7 @@ def ask_document(
                 filename=filename,
                 question=question,
                 qa_history=qa_history,
+                owner_id=current_user["id"],
             )
         except IndexNotFoundError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -490,7 +544,10 @@ def ask_document(
             "trace_id": rag_result["trace_id"],
             "asked_at": asked_at,
         }
-        collection.update_one({"_id": oid}, {"$push": {"qa_history": qa_entry}})
+        collection.update_one(
+            {"_id": oid, "owner_id": current_user["id"]},
+            {"$push": {"qa_history": qa_entry}},
+        )
 
         return AskQuestionResponse(
             status="ok",
@@ -625,7 +682,7 @@ def explain_document_language(
         ]
         existing.append(new_entry)
         collection.update_one(
-            {"_id": oid},
+            {"_id": oid, "owner_id": current_user["id"]},
             {"$set": {"language_explanations": existing}},
         )
 

@@ -13,7 +13,6 @@ import MyDocuments from './pages/MyDocuments.jsx'
 import LegalChatbot from './pages/LegalChatbot.jsx'
 import ContractComparison from './pages/ContractComparison.jsx'
 import LegalDraftAssistant from './pages/LegalDraftAssistant.jsx'
-import Reminders from './pages/Reminders.jsx'
 import Profile from './pages/Profile.jsx'
 
 function App() {
@@ -81,14 +80,6 @@ function App() {
             element={
               <ProtectedRoute>
                 <LegalDraftAssistant />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/dashboard/reminders"
-            element={
-              <ProtectedRoute>
-                <Reminders />
               </ProtectedRoute>
             }
           />

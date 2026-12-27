@@ -152,11 +152,6 @@ describe('LegalEase AI Multi-Page Frontend', () => {
         ok: true,
         json: async () => ({ status: 'ok', count: 0, drafts: [] }),
       })
-      // GET /api/reminders
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ status: 'ok', count: 0, reminders: [] }),
-      })
 
     window.history.pushState({}, '', '/dashboard')
     render(<App />)

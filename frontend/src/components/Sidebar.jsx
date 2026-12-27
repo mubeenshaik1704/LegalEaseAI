@@ -1,6 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  BellRing,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -27,7 +26,6 @@ const NAV_ITEMS = [
   { to: '/dashboard/compare', label: 'Compare Contracts', icon: GitCompareArrows },
   { to: '/dashboard/drafts', label: 'Legal Draft Assistant', icon: PenLine },
   { to: '/knowledge-base', label: 'Verified Knowledge Base', icon: BookOpen },
-  { to: '/dashboard/reminders', label: 'Reminders', icon: BellRing },
   { to: '/dashboard/profile', label: 'Profile & Settings', icon: UserCog },
 ]
 

@@ -10,15 +10,16 @@ or MongoDB Atlas. It only reports whether their configuration variables exist.
 """
 
 import os
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app.database.mongodb import ensure_security_indexes, get_database_name, get_mongo_client
 from app.routes.auth import router as auth_router
 from app.routes.documents import router as documents_router
 from app.routes.knowledge_base import router as kb_router
-from app.routes.reminders import router as reminders_router
 from app.routes.tools import router as tools_router
 
 # Load environment variables from backend/.env if the file exists.
@@ -72,6 +73,23 @@ def get_allowed_origins() -> list[str]:
     return origins
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Best-effort creation of MongoDB security/ownership indexes on startup."""
+    if is_configured("MONGODB_URI"):
+        client = None
+        try:
+            client = get_mongo_client()
+            ensure_security_indexes(client[get_database_name()])
+        except Exception:
+            # Never block server startup or offline tests if Atlas is temporarily unreachable.
+            pass
+        finally:
+            if client is not None:
+                client.close()
+    yield
+
+
 # Create the FastAPI application with the required title.
 app = FastAPI(
     title="LegalEase AI",
@@ -80,6 +98,7 @@ app = FastAPI(
         "Provides legal information and document explanations, not legal advice."
     ),
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 # Configure CORS so the React frontend can call this backend using Fetch API.
@@ -97,7 +116,6 @@ app.include_router(auth_router)
 app.include_router(documents_router)
 app.include_router(tools_router)
 app.include_router(kb_router)
-app.include_router(reminders_router)
 
 # Add basic Prometheus instrumentation and expose metrics at GET /metrics.
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=True)

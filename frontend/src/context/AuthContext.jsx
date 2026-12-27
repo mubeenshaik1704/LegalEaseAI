@@ -14,6 +14,15 @@ export function AuthProvider({ children }) {
   const [checking, setChecking] = useState(() => Boolean(getStoredToken()))
 
   useEffect(() => {
+    function handleSessionExpired() {
+      setStoredToken('')
+      setUser(null)
+    }
+    window.addEventListener('legalease:session-expired', handleSessionExpired)
+    return () => window.removeEventListener('legalease:session-expired', handleSessionExpired)
+  }, [])
+
+  useEffect(() => {
     const token = getStoredToken()
     if (!token) {
       setChecking(false)

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  Download,
   FileSearch,
   FileText,
   GitCompareArrows,
@@ -10,7 +11,11 @@ import {
   Upload,
 } from 'lucide-react'
 import DashboardLayout from '../components/DashboardLayout.jsx'
-import { deleteDocument, listDocuments } from '../services/documentService.js'
+import {
+  deleteDocument,
+  downloadDocument,
+  listDocuments,
+} from '../services/documentService.js'
 
 function formatDate(iso) {
   if (!iso) return '—'
@@ -70,7 +75,22 @@ function MyDocuments() {
     return list
   }, [documents, search, typeFilter, sortBy])
 
+  async function handleDownload(doc) {
+    setStatus('')
+    setError('')
+    try {
+      const savedName = await downloadDocument(doc.id, doc.filename)
+      setStatus(`Downloaded "${savedName}".`)
+    } catch (err) {
+      setError(err.message || 'Could not download document.')
+    }
+  }
+
   async function handleDelete(doc) {
+    const confirmed = window.confirm(
+      `Permanently delete "${doc.filename}" and its associated index data? This cannot be undone.`,
+    )
+    if (!confirmed) return
     setStatus('')
     setError('')
     try {
@@ -221,9 +241,19 @@ function MyDocuments() {
                         </Link>
                         <button
                           type="button"
+                          onClick={() => handleDownload(doc)}
+                          className="rounded-md border border-slate-700 p-1.5 text-slate-300 hover:border-teal-400/50 hover:text-teal-300"
+                          title="Download (Authorized)"
+                          aria-label={`Download ${doc.filename}`}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDelete(doc)}
                           className="rounded-md border border-slate-700 p-1.5 text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
                           title="Delete"
+                          aria-label={`Delete ${doc.filename}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

@@ -444,7 +444,7 @@ def build_terms_and_faqs(
 
         now = datetime.now(timezone.utc)
         docs_col.update_one(
-            {"_id": oid},
+            {"_id": oid, "owner_id": current_user["id"]},
             {
                 "$set": {
                     "terms_faqs": ai_res["content"],
@@ -515,7 +515,7 @@ def build_document_insights(
         now = datetime.now(timezone.utc)
         risk_summary = ai_res.get("risk_summary") or {}
         docs_col.update_one(
-            {"_id": oid},
+            {"_id": oid, "owner_id": current_user["id"]},
             {
                 "$set": {
                     "doc_type": ai_res["document_type"],
