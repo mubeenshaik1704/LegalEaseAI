@@ -1,49 +1,112 @@
 {
-  "title": "LegalEase AI - FastAPI Monitoring Dashboard",
+  "title": "LegalEase AI - Production Monitoring (Grafana Cloud)",
   "schemaVersion": 39,
-  "version": 1,
-  "refresh": "15s",
+  "version": 2,
+  "refresh": "30s",
+  "tags": ["legalease-ai", "fastapi", "prometheus", "ai"],
   "panels": [
     {
       "id": 1,
-      "type": "timeseries",
-      "title": "HTTP Requests per Second",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "type": "stat",
+      "title": "Total HTTP Requests",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
       "targets": [
-        {
-          "expr": "rate(http_requests_total[1m])",
-          "legendFormat": "{{method}} {{handler}} ({{status}})"
-        }
+        { "expr": "sum(legalease_http_requests_total) or vector(0)", "legendFormat": "Total" }
       ]
     },
     {
       "id": 2,
-      "type": "timeseries",
-      "title": "Request Latency (p95 seconds)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "type": "stat",
+      "title": "Successful Requests (2xx/3xx)",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
       "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, handler))",
-          "legendFormat": "{{handler}}"
-        }
+        { "expr": "sum(legalease_http_requests_success_total) or vector(0)", "legendFormat": "Success" }
       ]
     },
     {
       "id": 3,
       "type": "stat",
-      "title": "Total HTTP Requests",
-      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 8 },
+      "title": "Failed Requests (4xx/5xx)",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
       "targets": [
-        { "expr": "sum(http_requests_total)" }
+        { "expr": "sum(legalease_http_requests_failed_total) or vector(0)", "legendFormat": "Failed" }
       ]
     },
     {
       "id": 4,
       "type": "stat",
-      "title": "5xx Server Errors",
-      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 8 },
+      "title": "AI Processing Failures",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
       "targets": [
-        { "expr": "sum(http_requests_total{status=~\"5..\"}) or vector(0)" }
+        { "expr": "sum(legalease_ai_processing_failures_total) or vector(0)", "legendFormat": "AI Failures" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HTTP Requests per Second (by route & status class)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "targets": [
+        {
+          "expr": "sum by (method, path, status_class) (rate(legalease_http_requests_total[5m]))",
+          "legendFormat": "{{method}} {{path}} ({{status_class}})"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "HTTP Request Duration (p95 seconds)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(legalease_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{path}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Document Uploads (by status & file type)",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 13 },
+      "targets": [
+        {
+          "expr": "sum by (status, file_type) (increase(legalease_document_uploads_total[1h]))",
+          "legendFormat": "{{file_type}} ({{status}})"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Document Analysis & Summarization Activity",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 13 },
+      "targets": [
+        {
+          "expr": "sum by (analysis_type, status) (increase(legalease_document_analyses_total[1h]))",
+          "legendFormat": "analysis: {{analysis_type}} ({{status}})"
+        },
+        {
+          "expr": "sum by (status) (increase(legalease_summarizations_total[1h]))",
+          "legendFormat": "summarize ({{status}})"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "AI Processing Failures & Duration (p95)",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 13 },
+      "targets": [
+        {
+          "expr": "sum by (operation, error_type) (increase(legalease_ai_processing_failures_total[1h]))",
+          "legendFormat": "fail: {{operation}} ({{error_type}})"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(legalease_ai_processing_duration_seconds_bucket[15m])))",
+          "legendFormat": "p95s: {{operation}}"
+        }
       ]
     }
   ]

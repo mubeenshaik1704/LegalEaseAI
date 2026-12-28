@@ -8,6 +8,7 @@ sentence-transformers
 faiss-cpu
 pymongo
 prometheus-fastapi-instrumentator
+prometheus-client
 pytest
 httpx
 # Approved by user for PDF, DOCX, and scanned OCR upload support:

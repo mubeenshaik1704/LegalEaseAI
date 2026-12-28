@@ -12,8 +12,10 @@ or MongoDB Atlas. It only reports whether their configuration variables exist.
 import os
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.database.mongodb import (
@@ -26,6 +28,10 @@ from app.routes.auth import router as auth_router
 from app.routes.documents import router as documents_router
 from app.routes.knowledge_base import router as kb_router
 from app.routes.tools import router as tools_router
+from app.services.metrics_service import (
+    legalease_http_metrics_middleware,
+    verify_metrics_auth,
+)
 
 # Load environment variables from backend/.env if the file exists.
 # Using an explicit path next to main.py keeps it working even if uvicorn
@@ -121,8 +127,22 @@ app.include_router(documents_router)
 app.include_router(tools_router)
 app.include_router(kb_router)
 
-# Add basic Prometheus instrumentation and expose metrics at GET /metrics.
-Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=True)
+# Record privacy-safe legalease_* HTTP request counts and durations.
+app.middleware("http")(legalease_http_metrics_middleware)
+
+# Keep standard FastAPI Prometheus HTTP metrics enabled (without auto-exposing
+# an unprotected /metrics route — our authenticated GET /metrics endpoint below serves all metrics).
+Instrumentator(excluded_handlers=["/metrics"]).instrument(app)
+
+
+@app.get("/metrics", include_in_schema=True, tags=["Monitoring"])
+def prometheus_metrics(_auth: None = Depends(verify_metrics_auth)) -> Response:
+    """
+    Protected Prometheus metrics endpoint for Grafana Cloud scraping.
+    Requires `Authorization: Bearer <METRICS_AUTH_TOKEN>`.
+    Exposes zero document contents, user details, tokens, or secrets.
+    """
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/")
@@ -155,6 +175,7 @@ def health_check() -> dict[str, object]:
     mongodb_database_configured = is_configured("MONGODB_DATABASE") or is_configured(
         "MONGODB_DB"
     )
+    metrics_auth_configured = is_configured("METRICS_AUTH_TOKEN")
 
     return {
         "status": "ok",
@@ -165,6 +186,7 @@ def health_check() -> dict[str, object]:
             "langfuse_url_configured": langfuse_url_configured,
             "mongodb_uri_configured": mongodb_configured,
             "mongodb_database_configured": mongodb_database_configured,
+            "metrics_auth_configured": metrics_auth_configured,
         },
         "note": (
             "Boolean values indicate only whether environment variables are set. "

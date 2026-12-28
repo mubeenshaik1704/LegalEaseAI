@@ -44,6 +44,12 @@ from app.services.draft_export_service import (
     export_draft_as_pdf,
     export_draft_as_txt,
 )
+import time
+from app.services.metrics_service import (
+    observe_ai_duration,
+    record_ai_failure,
+    record_document_analysis,
+)
 from app.services.summarization_service import AIConfigError, AIServiceError
 
 router = APIRouter(prefix="/api/tools", tags=["Legal Tools"])
@@ -118,6 +124,7 @@ def compare_documents(
         name_a = doc_a.get("filename") or "Document A"
         name_b = doc_b.get("filename") or "Document B"
 
+        ai_started = time.perf_counter()
         try:
             result = compare_legal_documents(
                 doc_a_id=payload.doc_a_id,
@@ -128,9 +135,18 @@ def compare_documents(
                 doc_b_text=text_b,
             )
         except AIConfigError as exc:
+            record_document_analysis("compare", "error")
+            record_ai_failure("compare", "config_error")
+            observe_ai_duration("compare", "error", ai_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_document_analysis("compare", "error")
+            record_ai_failure("compare", "service_error")
+            observe_ai_duration("compare", "error", ai_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        record_document_analysis("compare", "success")
+        observe_ai_duration("compare", "success", ai_started)
 
         return CompareDocumentsResponse(
             status="ok",
@@ -173,6 +189,7 @@ def create_draft_letter(
             detail="Sender name and recipient name are required.",
         )
 
+    ai_started = time.perf_counter()
     try:
         ai_res = generate_legal_draft(
             draft_type=payload.draft_type,
@@ -185,11 +202,19 @@ def create_draft_letter(
             tone=payload.tone,
         )
     except ValueError as exc:
+        record_ai_failure("draft_letter", "validation_error")
+        observe_ai_duration("draft_letter", "error", ai_started)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except AIConfigError as exc:
+        record_ai_failure("draft_letter", "config_error")
+        observe_ai_duration("draft_letter", "error", ai_started)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AIServiceError as exc:
+        record_ai_failure("draft_letter", "service_error")
+        observe_ai_duration("draft_letter", "error", ai_started)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    observe_ai_duration("draft_letter", "success", ai_started)
 
     now = datetime.now(timezone.utc)
     record = {
@@ -431,6 +456,7 @@ def build_terms_and_faqs(
             raise HTTPException(status_code=400, detail="Document has no extracted text.")
         filename = doc.get("filename") or "document.txt"
 
+        ai_started = time.perf_counter()
         try:
             ai_res = generate_terms_and_faqs(
                 document_id=document_id,
@@ -438,9 +464,18 @@ def build_terms_and_faqs(
                 text=text,
             )
         except AIConfigError as exc:
+            record_document_analysis("terms_faqs", "error")
+            record_ai_failure("terms_faqs", "config_error")
+            observe_ai_duration("terms_faqs", "error", ai_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_document_analysis("terms_faqs", "error")
+            record_ai_failure("terms_faqs", "service_error")
+            observe_ai_duration("terms_faqs", "error", ai_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        record_document_analysis("terms_faqs", "success")
+        observe_ai_duration("terms_faqs", "success", ai_started)
 
         now = datetime.now(timezone.utc)
         docs_col.update_one(
@@ -501,6 +536,7 @@ def build_document_insights(
             raise HTTPException(status_code=400, detail="Document has no extracted text.")
         filename = doc.get("filename") or "document.txt"
 
+        ai_started = time.perf_counter()
         try:
             ai_res = extract_deadlines_and_risks(
                 document_id=document_id,
@@ -508,9 +544,18 @@ def build_document_insights(
                 text=text,
             )
         except AIConfigError as exc:
+            record_document_analysis("insights", "error")
+            record_ai_failure("insights", "config_error")
+            observe_ai_duration("insights", "error", ai_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_document_analysis("insights", "error")
+            record_ai_failure("insights", "service_error")
+            observe_ai_duration("insights", "error", ai_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        record_document_analysis("insights", "success")
+        observe_ai_duration("insights", "success", ai_started)
 
         now = datetime.now(timezone.utc)
         risk_summary = ai_res.get("risk_summary") or {}

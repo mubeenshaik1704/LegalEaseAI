@@ -58,6 +58,14 @@ from app.services.summarization_service import (
     AIServiceError,
     summarize_legal_text,
 )
+from app.services.metrics_service import (
+    observe_ai_duration,
+    record_ai_failure,
+    record_document_analysis,
+    record_document_upload,
+    record_summarization,
+)
+import time
 
 DISCLAIMER = "Legal information, not legal advice."
 
@@ -91,6 +99,7 @@ async def upload_document(
     try:
         text, extraction_method = validate_and_extract_document(display_name, data)
     except DocumentValidationError as exc:
+        record_document_upload("validation_error", display_name)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     stored_filename = save_upload_locally(data, display_name)
@@ -114,6 +123,7 @@ async def upload_document(
         client, collection = get_documents_collection()
     except DatabaseConfigError as exc:
         remove_local_upload(stored_filename)
+        record_document_upload("error", display_name)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     try:
@@ -122,6 +132,7 @@ async def upload_document(
     except PyMongoError as exc:
         # Roll back the local file if MongoDB insert fails so nothing is orphaned.
         remove_local_upload(stored_filename)
+        record_document_upload("error", display_name)
         raise HTTPException(
             status_code=503,
             detail=(
@@ -131,6 +142,8 @@ async def upload_document(
         ) from exc
     finally:
         client.close()
+
+    record_document_upload("success", display_name)
 
     return DocumentUploadResponse(
         status="ok",
@@ -365,6 +378,7 @@ def summarize_document(
 
         filename = doc.get("filename") or "document.txt"
 
+        ai_started = time.perf_counter()
         try:
             ai_result = summarize_legal_text(
                 document_id=document_id,
@@ -372,9 +386,18 @@ def summarize_document(
                 text=text,
             )
         except AIConfigError as exc:
+            record_summarization("error")
+            record_ai_failure("summarize", "config_error")
+            observe_ai_duration("summarize", "error", ai_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_summarization("error")
+            record_ai_failure("summarize", "service_error")
+            observe_ai_duration("summarize", "error", ai_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        record_summarization("success")
+        observe_ai_duration("summarize", "success", ai_started)
 
         summarized_at = datetime.now(timezone.utc)
         collection.update_one(
@@ -441,6 +464,7 @@ def index_document(
                 detail="This document has no extracted text to index.",
             )
 
+        idx_started = time.perf_counter()
         try:
             stats = build_faiss_index(
                 document_id=document_id,
@@ -448,7 +472,13 @@ def index_document(
                 owner_id=current_user["id"],
             )
         except ValueError as exc:
+            record_document_analysis("rag_index", "error")
+            record_ai_failure("rag_index", "validation_error")
+            observe_ai_duration("rag_index", "error", idx_started)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        record_document_analysis("rag_index", "success")
+        observe_ai_duration("rag_index", "success", idx_started)
 
         indexed_at = datetime.now(timezone.utc)
         collection.update_one(
@@ -519,6 +549,7 @@ def ask_document(
         filename = doc.get("filename") or "document.txt"
         qa_history = doc.get("qa_history") or []
 
+        rag_started = time.perf_counter()
         try:
             rag_result = answer_question_with_rag(
                 document_id=document_id,
@@ -528,11 +559,19 @@ def ask_document(
                 owner_id=current_user["id"],
             )
         except IndexNotFoundError as exc:
+            record_ai_failure("rag_qa", "index_missing")
+            observe_ai_duration("rag_qa", "error", rag_started)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except AIConfigError as exc:
+            record_ai_failure("rag_qa", "config_error")
+            observe_ai_duration("rag_qa", "error", rag_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_ai_failure("rag_qa", "service_error")
+            observe_ai_duration("rag_qa", "error", rag_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        observe_ai_duration("rag_qa", "success", rag_started)
 
         asked_at = datetime.now(timezone.utc)
         qa_entry = {
@@ -649,6 +688,7 @@ def explain_document_language(
 
         filename = doc.get("filename") or "document.txt"
 
+        exp_started = time.perf_counter()
         try:
             result = explain_text_in_language(
                 document_id=document_id,
@@ -658,9 +698,18 @@ def explain_document_language(
                 source_used=source_used,
             )
         except AIConfigError as exc:
+            record_document_analysis("language_explain", "error")
+            record_ai_failure("language_explain", "config_error")
+            observe_ai_duration("language_explain", "error", exp_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_document_analysis("language_explain", "error")
+            record_ai_failure("language_explain", "service_error")
+            observe_ai_duration("language_explain", "error", exp_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        record_document_analysis("language_explain", "success")
+        observe_ai_duration("language_explain", "success", exp_started)
 
         generated_at = datetime.now(timezone.utc)
         new_entry = {

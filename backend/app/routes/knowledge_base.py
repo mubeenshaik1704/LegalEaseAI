@@ -20,6 +20,8 @@ from app.services.knowledge_base_service import (
     search_kb,
     seed_verified_resources,
 )
+import time
+from app.services.metrics_service import observe_ai_duration, record_ai_failure
 from app.services.summarization_service import AIConfigError, AIServiceError
 
 router = APIRouter(prefix="/api/kb", tags=["Legal Knowledge Base"])
@@ -193,14 +195,20 @@ def explain_section(payload: KBExplainSectionRequest) -> dict[str, object]:
             detail="Please confirm consent before generating an AI explanation via Groq Cloud API.",
         )
 
+    ai_started = time.perf_counter()
     try:
         result = explain_verified_section(payload.section_id)
+        observe_ai_duration("kb_explain", "success", ai_started)
         return {"status": "ok", **result}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AIConfigError as exc:
+        record_ai_failure("kb_explain", "config_error")
+        observe_ai_duration("kb_explain", "error", ai_started)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AIServiceError as exc:
+        record_ai_failure("kb_explain", "service_error")
+        observe_ai_duration("kb_explain", "error", ai_started)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
@@ -290,6 +298,7 @@ def ask_knowledge_base(payload: KBAskRequest) -> KBAskResponse:
                 detail="No matching verified legal resources found for that topic.",
             )
 
+        ai_started = time.perf_counter()
         try:
             history_dicts = [
                 {"question": t.question, "answer": t.answer}
@@ -300,9 +309,14 @@ def ask_knowledge_base(payload: KBAskRequest) -> KBAskResponse:
                 retrieved=retrieved,
                 history=history_dicts,
             )
+            observe_ai_duration("kb_ask", "success", ai_started)
         except AIConfigError as exc:
+            record_ai_failure("kb_ask", "config_error")
+            observe_ai_duration("kb_ask", "error", ai_started)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except AIServiceError as exc:
+            record_ai_failure("kb_ask", "service_error")
+            observe_ai_duration("kb_ask", "error", ai_started)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
         return KBAskResponse(

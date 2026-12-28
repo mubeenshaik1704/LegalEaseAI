@@ -68,11 +68,51 @@ def test_health_endpoint_masks_secrets(monkeypatch):
     assert config["mongodb_uri_configured"] is True
 
 
-def test_metrics_endpoint():
-    """Verify Prometheus metrics endpoint /metrics is exposed."""
-    response = client.get("/metrics")
-    assert response.status_code == 200
-    assert "http_request" in response.text or "process_" in response.text or "python_" in response.text
+def test_metrics_endpoint_requires_bearer_token_and_exposes_legalease_metrics(monkeypatch):
+    """Verify /metrics is fail-closed when unset, rejects bad tokens, and exposes legalease_* metrics."""
+    # 1. Fail-closed (503) when METRICS_AUTH_TOKEN is missing
+    monkeypatch.delenv("METRICS_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("METRICS_ALLOW_UNAUTHENTICATED", raising=False)
+    unconfigured = client.get("/metrics")
+    assert unconfigured.status_code == 503
+
+    # 2. Configure secret token -> missing or invalid Bearer token rejected (401)
+    token = "test_metrics_scrape_token_12345"
+    monkeypatch.setenv("METRICS_AUTH_TOKEN", token)
+    assert client.get("/metrics").status_code == 401
+    assert client.get("/metrics", headers={"Authorization": "Bearer wrong-token"}).status_code == 401
+    assert client.get("/metrics", headers={"Authorization": f"Basic {token}"}).status_code == 401
+
+    # Generate one normal request so HTTP counters populate
+    assert client.get("/health").status_code == 200
+
+    # 3. Valid Bearer token succeeds and exposes legalease_* metrics without leaking the token
+    ok = client.get("/metrics", headers={"Authorization": f"Bearer {token}"})
+    assert ok.status_code == 200
+    assert token not in ok.text
+    for metric_name in (
+        "legalease_http_requests_total",
+        "legalease_http_request_duration_seconds",
+        "legalease_http_requests_success_total",
+        "legalease_http_requests_failed_total",
+        "legalease_document_uploads_total",
+        "legalease_document_analyses_total",
+        "legalease_summarizations_total",
+        "legalease_ai_processing_failures_total",
+    ):
+        assert metric_name in ok.text
+
+
+def test_metrics_endpoint_local_unauth_opt_in_blocked_on_render(monkeypatch):
+    """Allow local opt-in only when NOT running on Render/production."""
+    monkeypatch.delenv("METRICS_AUTH_TOKEN", raising=False)
+    monkeypatch.setenv("METRICS_ALLOW_UNAUTHENTICATED", "true")
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    assert client.get("/metrics").status_code == 200
+
+    monkeypatch.setenv("RENDER", "true")
+    assert client.get("/metrics").status_code == 503
 
 
 def test_env_alias_compatibility(monkeypatch):
