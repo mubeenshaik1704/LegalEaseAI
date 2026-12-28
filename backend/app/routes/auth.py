@@ -25,7 +25,7 @@ from app.services.auth_service import (
     validate_registration,
     verify_password,
 )
-from app.services.metrics_service import record_successful_login
+from app.services.metrics_service import record_auth_request, record_successful_login
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -67,15 +67,18 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
             payload.name, payload.email, payload.password
         )
     except ValueError as exc:
+        record_auth_request("register", "validation_error")
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
         client, users_col, sessions_col = _get_auth_collections()
     except DatabaseConfigError as exc:
+        record_auth_request("register", "error")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     try:
         if users_col.find_one({"email": clean_email}):
+            record_auth_request("register", "conflict")
             raise HTTPException(
                 status_code=409,
                 detail="An account with this email already exists. Please sign in.",
@@ -97,6 +100,7 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
             name=clean_name,
             email=clean_email,
         )
+        record_auth_request("register", "success")
 
         return AuthResponse(
             status="ok",
@@ -105,6 +109,7 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
             user=UserInfo(id=user_id, name=clean_name, email=clean_email),
         )
     except PyMongoError as exc:
+        record_auth_request("register", "error")
         raise HTTPException(
             status_code=503,
             detail="Could not register account in MongoDB Atlas.",
@@ -118,16 +123,19 @@ def login_user(payload: LoginRequest) -> AuthResponse:
     """Authenticate an existing user and issue a new session token."""
     clean_email = normalize_email(payload.email)
     if not clean_email or not payload.password:
+        record_auth_request("login", "validation_error")
         raise HTTPException(status_code=400, detail="Email and password are required.")
 
     try:
         client, users_col, sessions_col = _get_auth_collections()
     except DatabaseConfigError as exc:
+        record_auth_request("login", "error")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     try:
         user = users_col.find_one({"email": clean_email})
         if not user or not verify_password(payload.password, str(user.get("password_hash") or "")):
+            record_auth_request("login", "failure")
             raise HTTPException(status_code=401, detail="Invalid email or password.")
 
         user_id = str(user["_id"])
@@ -139,6 +147,7 @@ def login_user(payload: LoginRequest) -> AuthResponse:
             email=clean_email,
         )
         record_successful_login()
+        record_auth_request("login", "success")
 
         return AuthResponse(
             status="ok",
@@ -147,6 +156,7 @@ def login_user(payload: LoginRequest) -> AuthResponse:
             user=UserInfo(id=user_id, name=user_name, email=clean_email),
         )
     except PyMongoError as exc:
+        record_auth_request("login", "error")
         raise HTTPException(
             status_code=503,
             detail="Could not verify credentials with MongoDB Atlas.",
@@ -226,8 +236,10 @@ def logout_user(authorization: str | None = Header(default=None)) -> dict[str, s
 
     try:
         sessions_col.delete_one({"token_hash": hash_token(raw_token)})
+        record_auth_request("logout", "success")
         return {"status": "ok", "message": "Signed out successfully."}
     except PyMongoError as exc:
+        record_auth_request("logout", "error")
         raise HTTPException(status_code=503, detail="Could not complete logout.") from exc
     finally:
         client.close()

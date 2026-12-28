@@ -100,8 +100,47 @@ def test_metrics_endpoint_requires_bearer_token_and_exposes_legalease_metrics(mo
         "legalease_summarizations_total",
         "legalease_ai_processing_failures_total",
         "legalease_logins_success_total",
+        "legalease_http_requests_in_progress",
+        "legalease_app_health_status",
+        "legalease_application_errors_total",
+        "legalease_assistant_requests_total",
+        "legalease_auth_requests_total",
+        "legalease_system_memory_usage_percent",
+        "legalease_system_disk_usage_percent",
+        "legalease_process_memory_rss_bytes",
     ):
         assert metric_name in ok.text
+
+
+def test_structured_logging_redacts_sensitive_fields():
+    """Ensure structured JSON logging strips passwords, tokens, emails, and doc text."""
+    import logging
+    from app.utils.logging_config import _JsonLogFormatter
+
+    formatter = _JsonLogFormatter()
+    record = logging.LogRecord(
+        name="legalease_ai",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="security_check_event",
+        args=(),
+        exc_info=None,
+    )
+    record.structured_fields = {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "status_code": 200,
+        "password": "SuperSecretPassword!",
+        "email": "private@example.com",
+        "token": "raw-session-token",
+        "document_text": "Confidential NDA contents",
+    }
+    out = formatter.format(record)
+    assert "security_check_event" in out
+    assert "/api/auth/login" in out
+    for secret in ("SuperSecretPassword!", "private@example.com", "raw-session-token", "Confidential NDA contents"):
+        assert secret not in out
 
 
 def test_metrics_endpoint_local_unauth_opt_in_blocked_on_render(monkeypatch):

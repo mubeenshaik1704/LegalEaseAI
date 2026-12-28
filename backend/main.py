@@ -29,7 +29,9 @@ from app.routes.documents import router as documents_router
 from app.routes.knowledge_base import router as kb_router
 from app.routes.tools import router as tools_router
 from app.services.metrics_service import (
+    collect_system_metrics,
     legalease_http_metrics_middleware,
+    set_health_status,
     verify_metrics_auth,
 )
 
@@ -142,6 +144,7 @@ def prometheus_metrics(_auth: None = Depends(verify_metrics_auth)) -> Response:
     Requires `Authorization: Bearer <METRICS_AUTH_TOKEN>`.
     Exposes zero document contents, user details, tokens, or secrets.
     """
+    collect_system_metrics()
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
@@ -176,6 +179,7 @@ def health_check() -> dict[str, object]:
         "MONGODB_DB"
     )
     metrics_auth_configured = is_configured("METRICS_AUTH_TOKEN")
+    set_health_status(True)
 
     return {
         "status": "ok",

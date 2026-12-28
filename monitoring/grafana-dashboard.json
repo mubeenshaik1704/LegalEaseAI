@@ -1,15 +1,15 @@
 {
-  "title": "LegalEase AI - Production Monitoring (Grafana Cloud)",
+  "title": "LegalEase AI - Production Monitoring",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "30s",
-  "tags": ["legalease-ai", "fastapi", "prometheus", "ai"],
+  "tags": ["legalease-ai", "fastapi", "prometheus", "ai", "system"],
   "panels": [
     {
       "id": 1,
       "type": "stat",
       "title": "Total HTTP Requests",
-      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "gridPos": { "h": 5, "w": 4, "x": 0, "y": 0 },
       "targets": [
         { "expr": "sum(legalease_http_requests_total) or vector(0)", "legendFormat": "Total" }
       ]
@@ -18,8 +18,8 @@
       "id": 10,
       "type": "stat",
       "title": "Total Logins",
-      "description": "Cumulative count of successful user logins via POST /api/auth/login since the last backend process start (no PII labels; displays 0 when no logins have occurred). Excludes health checks, /metrics scrapes, failed logins, and registration.",
-      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "description": "Cumulative count of successful user logins via POST /api/auth/login since the last backend process start (zero PII labels; displays 0 when no logins have occurred).",
+      "gridPos": { "h": 5, "w": 4, "x": 4, "y": 0 },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "fixed", "fixedColor": "green" },
@@ -31,14 +31,7 @@
       "options": {
         "colorMode": "value",
         "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
       },
       "targets": [
         { "expr": "sum(legalease_logins_success_total) or vector(0)", "legendFormat": "Total Logins" }
@@ -48,7 +41,7 @@
       "id": 2,
       "type": "stat",
       "title": "Successful Requests (2xx/3xx)",
-      "gridPos": { "h": 5, "w": 4, "x": 12, "y": 0 },
+      "gridPos": { "h": 5, "w": 4, "x": 8, "y": 0 },
       "targets": [
         { "expr": "sum(legalease_http_requests_success_total) or vector(0)", "legendFormat": "Success" }
       ]
@@ -57,7 +50,7 @@
       "id": 3,
       "type": "stat",
       "title": "Failed Requests (4xx/5xx)",
-      "gridPos": { "h": 5, "w": 4, "x": 16, "y": 0 },
+      "gridPos": { "h": 5, "w": 4, "x": 12, "y": 0 },
       "targets": [
         { "expr": "sum(legalease_http_requests_failed_total) or vector(0)", "legendFormat": "Failed" }
       ]
@@ -65,40 +58,83 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "AI Processing Failures",
-      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 0 },
+      "title": "In-Progress Requests",
+      "gridPos": { "h": 5, "w": 4, "x": 16, "y": 0 },
       "targets": [
-        { "expr": "sum(legalease_ai_processing_failures_total) or vector(0)", "legendFormat": "AI Failures" }
+        { "expr": "legalease_http_requests_in_progress or vector(0)", "legendFormat": "In Progress" }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Application Health Status",
+      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": { "text": "UP", "color": "green" },
+                "0": { "text": "DOWN", "color": "red" }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "expr": "legalease_app_health_status or vector(0)", "legendFormat": "Health" }
       ]
     },
     {
       "id": 5,
       "type": "timeseries",
-      "title": "HTTP Requests per Second (by route & status class)",
+      "title": "HTTP Requests per Second (by endpoint & status)",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
       "targets": [
         {
-          "expr": "sum by (method, path, status_class) (rate(legalease_http_requests_total[5m]))",
-          "legendFormat": "{{method}} {{path}} ({{status_class}})"
+          "expr": "sum by (method, path, status_code) (rate(legalease_http_requests_total[5m]))",
+          "legendFormat": "{{method}} {{path}} ({{status_code}})"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Average HTTP Response Time (seconds)",
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 5 },
+      "targets": [
+        {
+          "expr": "sum(rate(legalease_http_request_duration_seconds_sum[5m])) / clamp_min(sum(rate(legalease_http_request_duration_seconds_count[5m])), 1e-9)",
+          "legendFormat": "Average (s)"
         }
       ]
     },
     {
       "id": 6,
       "type": "timeseries",
-      "title": "HTTP Request Duration (p95 seconds)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "title": "HTTP Response Time (P50 / P95 / P99 seconds)",
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 5 },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(legalease_http_request_duration_seconds_bucket[5m])))",
-          "legendFormat": "{{path}}"
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(legalease_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(legalease_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(legalease_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99"
         }
       ]
     },
     {
       "id": 7,
       "type": "timeseries",
-      "title": "Document Uploads (by status & file type)",
+      "title": "Document Upload Activity",
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 13 },
       "targets": [
         {
@@ -126,16 +162,74 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "AI Processing Failures & Duration (p95)",
+      "title": "AI & Legal Assistant Processing Activity",
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 13 },
       "targets": [
         {
-          "expr": "sum by (operation, error_type) (increase(legalease_ai_processing_failures_total[1h]))",
-          "legendFormat": "fail: {{operation}} ({{error_type}})"
+          "expr": "sum by (operation, status) (increase(legalease_assistant_requests_total[1h]))",
+          "legendFormat": "{{operation}} ({{status}})"
         },
         {
           "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(legalease_ai_processing_duration_seconds_bucket[15m])))",
           "legendFormat": "p95s: {{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "CPU Usage (%)",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 21 },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
+      "targets": [
+        { "expr": "legalease_system_cpu_usage_percent", "legendFormat": "CPU %" }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Memory Usage (%) & Python Process RSS",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 21 },
+      "targets": [
+        { "expr": "legalease_system_memory_usage_percent", "legendFormat": "System Memory %" },
+        { "expr": "legalease_process_memory_rss_bytes / 1024 / 1024", "legendFormat": "Python RSS (MB)" }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Disk Usage (%)",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 21 },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
+      "targets": [
+        { "expr": "legalease_system_disk_usage_percent", "legendFormat": "Disk %" }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Recent Application Errors & AI Failures",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 28 },
+      "targets": [
+        {
+          "expr": "sum by (status_class, error_type) (increase(legalease_application_errors_total[15m]))",
+          "legendFormat": "{{status_class}} {{error_type}}"
+        },
+        {
+          "expr": "sum by (operation, error_type) (increase(legalease_ai_processing_failures_total[15m]))",
+          "legendFormat": "ai: {{operation}} ({{error_type}})"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Authentication & Registration Activity",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 28 },
+      "targets": [
+        {
+          "expr": "sum by (action, status) (increase(legalease_auth_requests_total[1h]))",
+          "legendFormat": "{{action}} ({{status}})"
         }
       ]
     }
