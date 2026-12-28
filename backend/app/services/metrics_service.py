@@ -66,6 +66,11 @@ SUMMARIZATIONS_TOTAL = Counter(
     ("status",),
 )
 
+LOGINS_SUCCESS_TOTAL = Counter(
+    "legalease_logins_success_total",
+    "Total successful user logins via /api/auth/login (no user/PII labels).",
+)
+
 AI_PROCESSING_FAILURES_TOTAL = Counter(
     "legalease_ai_processing_failures_total",
     "Total AI processing failures grouped by operation and error category.",
@@ -112,6 +117,11 @@ def record_document_analysis(analysis_type: str, status: str) -> None:
 
 def record_summarization(status: str) -> None:
     SUMMARIZATIONS_TOTAL.labels(status=status).inc()
+
+
+def record_successful_login() -> None:
+    """Increment cumulative successful-login counter (zero PII labels)."""
+    LOGINS_SUCCESS_TOTAL.inc()
 
 
 def record_ai_failure(operation: str, error_type: str) -> None:

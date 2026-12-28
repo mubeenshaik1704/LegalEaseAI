@@ -129,3 +129,41 @@ def test_expired_session_rejected(auth_db):
     )
     res = client.get("/api/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
     assert res.status_code == 401
+
+
+@pytest.mark.real_auth
+def test_successful_login_metric_counts_only_valid_logins(auth_db, monkeypatch):
+    from app.services.metrics_service import LOGINS_SUCCESS_TOTAL
+
+    monkeypatch.setenv("METRICS_AUTH_TOKEN", "test-login-metrics-token")
+    before = LOGINS_SUCCESS_TOTAL._value.get()
+
+    # Health check, metrics scrape, and registration must NOT increment login counter
+    assert client.get("/health").status_code == 200
+    assert client.get("/metrics", headers={"Authorization": "Bearer test-login-metrics-token"}).status_code == 200
+    reg = client.post(
+        "/api/auth/register",
+        json={"name": "Metric User", "email": "metric@example.com", "password": "Password123!"},
+    )
+    assert reg.status_code == 201
+    assert LOGINS_SUCCESS_TOTAL._value.get() == before
+
+    # Failed login (401) and validation error (400) must NOT increment login counter
+    assert client.post("/api/auth/login", json={"email": "metric@example.com", "password": "WrongPassword"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "", "password": ""}).status_code == 400
+    assert LOGINS_SUCCESS_TOTAL._value.get() == before
+
+    # Successful login (200) MUST increment by exactly 1 with zero PII labels
+    ok = client.post("/api/auth/login", json={"email": "metric@example.com", "password": "Password123!"})
+    assert ok.status_code == 200
+    assert LOGINS_SUCCESS_TOTAL._value.get() == before + 1
+
+    metrics_resp = client.get("/metrics", headers={"Authorization": "Bearer test-login-metrics-token"})
+    assert metrics_resp.status_code == 200
+    assert "legalease_logins_success_total " in metrics_resp.text
+    for line in metrics_resp.text.splitlines():
+        if line.startswith("legalease_logins_success_total"):
+            assert "metric@example.com" not in line
+            assert "Metric User" not in line
+            assert "Password123!" not in line
+            assert ok.json()["token"] not in line

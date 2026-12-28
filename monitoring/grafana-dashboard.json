@@ -15,10 +15,40 @@
       ]
     },
     {
+      "id": 10,
+      "type": "stat",
+      "title": "Total Logins",
+      "description": "Cumulative count of successful user logins via POST /api/auth/login since the last backend process start (no PII labels; displays 0 when no logins have occurred). Excludes health checks, /metrics scrapes, failed logins, and registration.",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "green" },
+          "decimals": 0,
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        { "expr": "sum(legalease_logins_success_total) or vector(0)", "legendFormat": "Total Logins" }
+      ]
+    },
+    {
       "id": 2,
       "type": "stat",
       "title": "Successful Requests (2xx/3xx)",
-      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "gridPos": { "h": 5, "w": 4, "x": 12, "y": 0 },
       "targets": [
         { "expr": "sum(legalease_http_requests_success_total) or vector(0)", "legendFormat": "Success" }
       ]
@@ -27,7 +57,7 @@
       "id": 3,
       "type": "stat",
       "title": "Failed Requests (4xx/5xx)",
-      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "gridPos": { "h": 5, "w": 4, "x": 16, "y": 0 },
       "targets": [
         { "expr": "sum(legalease_http_requests_failed_total) or vector(0)", "legendFormat": "Failed" }
       ]
@@ -36,7 +66,7 @@
       "id": 4,
       "type": "stat",
       "title": "AI Processing Failures",
-      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 0 },
       "targets": [
         { "expr": "sum(legalease_ai_processing_failures_total) or vector(0)", "legendFormat": "AI Failures" }
       ]

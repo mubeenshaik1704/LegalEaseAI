@@ -99,6 +99,7 @@ def test_metrics_endpoint_requires_bearer_token_and_exposes_legalease_metrics(mo
         "legalease_document_analyses_total",
         "legalease_summarizations_total",
         "legalease_ai_processing_failures_total",
+        "legalease_logins_success_total",
     ):
         assert metric_name in ok.text
 

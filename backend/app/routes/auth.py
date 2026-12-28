@@ -25,6 +25,7 @@ from app.services.auth_service import (
     validate_registration,
     verify_password,
 )
+from app.services.metrics_service import record_successful_login
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -137,6 +138,7 @@ def login_user(payload: LoginRequest) -> AuthResponse:
             name=user_name,
             email=clean_email,
         )
+        record_successful_login()
 
         return AuthResponse(
             status="ok",
